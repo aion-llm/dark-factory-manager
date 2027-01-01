@@ -17,10 +17,11 @@ Every pass, for each configured tmux pane, `babysitter` captures the bottom of t
 | waiting | permission prompt on screen | `ALERT`. It never answers. |
 | starving | idle with an empty queue for `idle_alert_checks` checks (off by default) | `ALERT` (once) |
 
-It prints **only** `ALERT ...` lines (add `-v` for per-pane state). Quiet by default. Set `notify_cmd` in the config to also run a program of your choice on each alert; the alert text is appended as its last argument and no shell is involved.
+It prints **only** `ALERT ...` lines (add `-v` for per-pane state, `--timestamps` to stamp each alert for a log file). Quiet by default. Set `notify_cmd` in the config to also run a program of your choice on each alert; the alert text is appended as its last argument and no shell is involved.
 
 ```sh
 tmux -L factory new-session -d -s factory   # agents live on a dedicated socket
+./babysitter --config babysitter.toml --check-config         # do the targets and queues exist?
 ./babysitter --config babysitter.toml --once --dry-run -v   # look, don't touch
 ./babysitter --config babysitter.toml --interval 30         # keep watching
 ./babysitter --config babysitter.toml --health              # is the watcher itself alive?
