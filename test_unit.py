@@ -55,6 +55,22 @@ class Fingerprint(unittest.TestCase):
         self.assertNotEqual(b.fingerprint("working 1s", k), b.fingerprint("done 1s", k))
 
 
+class Resume(unittest.TestCase):
+    def test_resume_removes_marker_and_resets_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = {"state_dir": d}
+            panes = [{"name": "a"}]
+            open(os.path.join(d, "a.paused"), "w").close()
+            b.save_state(d, "a", {"errors": 3, "hash": "x"})
+            self.assertEqual(b.resume(st, panes, "a"), 0)
+            self.assertFalse(os.path.exists(os.path.join(d, "a.paused")))
+            self.assertEqual(b.load_state(d, "a"), {"errors": 0, "hash": "x"})
+
+    def test_resume_unknown_pane_exits(self):
+        with self.assertRaises(SystemExit):
+            b.resume({"state_dir": "/nonexistent"}, [{"name": "a"}], "zzz")
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

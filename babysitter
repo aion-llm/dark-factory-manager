@@ -294,6 +294,23 @@ def health(st):
     print("babysitter ok (heartbeat %ds ago)" % age); return 0
 
 
+def resume(st, panes, name):
+    """Un-pause a pane: drop its .paused marker and its error streak."""
+    if name not in [p["name"] for p in panes]:
+        die("no pane named %r in the config" % name)
+    sd = st["state_dir"]
+    marker = os.path.join(sd, name + ".paused")
+    if not os.path.exists(marker):
+        print("%s is not paused" % name)
+        return 0
+    os.remove(marker)
+    s = load_state(sd, name)
+    s["errors"] = 0
+    save_state(sd, name, s)
+    print("%s resumed" % name)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="tmux supervisor for unattended AI coding agents")
     ap.add_argument("--config", required=True)
@@ -301,11 +318,14 @@ def main():
     ap.add_argument("--interval", type=float, default=0, help="loop every N seconds")
     ap.add_argument("--dry-run", action="store_true", help="show decisions, send nothing, change nothing")
     ap.add_argument("--health", action="store_true", help="check the watcher's heartbeat and exit")
+    ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
     st, kinds, panes = build(load_config(args.config))
     if args.health:
         sys.exit(health(st))
+    if args.resume:
+        sys.exit(resume(st, panes, args.resume))
     if args.once or not args.interval:
         run_pass(st, kinds, panes, args); return
     try:
