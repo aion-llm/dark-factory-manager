@@ -1,0 +1,4 @@
+# The watcher can't alert about its own death, so something else checks it.
+# Prints an ALERT line (and exits 1) if the heartbeat is missing or stale.
+# With cron's MAILTO set, that line reaches you as mail.
+*/10 * * * * /usr/local/bin/babysitter --config /etc/babysitter/babysitter.toml --health >/dev/null

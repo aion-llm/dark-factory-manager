@@ -1,0 +1,11 @@
+[Unit]
+Description=babysitter: keeps the agent panes fed and raises ALERTs
+
+[Service]
+# Edit the paths. The config must name a dedicated tmux socket.
+ExecStart=/usr/local/bin/babysitter --config /etc/babysitter/babysitter.toml --interval 30 --timestamps
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
