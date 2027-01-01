@@ -20,6 +20,9 @@ idle = ['^\s*>\s*$']
 busy = ['(?i)esc to interrupt', '(?i)thinking']
 error = ['(?i)api error', '(?i)rate limit']
 permission = ['(?i)do you want to (proceed|allow)', '\(y/n\)']
+# Bits of screen that tick while nothing is happening (timers, spinners).
+# They are blanked before the unchanged check, so a hung agent still stalls.
+ignore = ['\d+s\b', '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]']
 
 # [kinds.example-repl-agent]
 # idle = ['^\S*\$ $']

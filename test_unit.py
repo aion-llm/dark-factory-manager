@@ -44,6 +44,17 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.c(""), "unknown")
 
 
+class Fingerprint(unittest.TestCase):
+    def test_no_ignore_sees_every_change(self):
+        k = {}
+        self.assertNotEqual(b.fingerprint("working 1s", k), b.fingerprint("working 2s", k))
+
+    def test_ignore_blanks_a_ticking_counter(self):
+        k = {"ignore": [r"\d+s\b"]}
+        self.assertEqual(b.fingerprint("working 1s", k), b.fingerprint("working 2s", k))
+        self.assertNotEqual(b.fingerprint("working 1s", k), b.fingerprint("done 1s", k))
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

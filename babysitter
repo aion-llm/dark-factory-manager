@@ -165,6 +165,17 @@ def classify(screen, kind, tail):
     return "unknown"
 
 
+def fingerprint(screen, kind):
+    """Hash of the screen with the kind's `ignore` patterns blanked out.
+
+    Spinners, clocks and elapsed-time counters change every second, which makes
+    a hung agent look alive. List them under `ignore` to leave them out.
+    """
+    for pat in kind.get("ignore", []):
+        screen = re.sub(pat, "", screen, flags=re.M)
+    return hashlib.sha1(screen.encode()).hexdigest()
+
+
 # ---------- queue ----------
 def pop_queue(path):
     if not path or not os.path.exists(path):
@@ -223,7 +234,7 @@ def check_pane(st, kinds, p, args):
         if not args.dry_run: save_state(sd, name, s)
         return "gone"
     s["gone"] = False
-    h = hashlib.sha1(screen.encode()).hexdigest()
+    h = fingerprint(screen, kinds[p["kind"]])
     state = classify(screen, kinds[p["kind"]], int(st["tail_lines"]))
     changed = h != s.get("hash")
     s["unchanged"] = 0 if changed else s.get("unchanged", 0) + 1
