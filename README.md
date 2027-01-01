@@ -27,7 +27,7 @@ tmux -L factory new-session -d -s factory   # agents live on a dedicated socket
 ./babysitter --config babysitter.toml --status              # last known state of every pane
 ```
 
-Queue files are one task per line; blank lines and `#` comments are skipped. A paused pane resumes with `./babysitter --config babysitter.toml --resume NAME` (or by deleting `<state_dir>/<name>.paused`; `--resume` also clears the error streak).
+Relative `state_dir`, `socket_path` and `queue` paths are read relative to the config file, so it behaves the same from cron as from your shell. Queue files are one task per line; blank lines and `#` comments are skipped. A paused pane resumes with `./babysitter --config babysitter.toml --resume NAME` (or by deleting `<state_dir>/<name>.paused`; `--resume` also clears the error streak).
 
 ## Config
 
