@@ -26,6 +26,7 @@ tmux -L factory new-session -d -s factory   # agents live on a dedicated socket
 ./babysitter --config babysitter.toml --interval 30         # keep watching
 ./babysitter --config babysitter.toml --health              # is the watcher itself alive?
 ./babysitter --config babysitter.toml --status              # last known state of every pane
+./babysitter --config babysitter.toml --explain worker-a    # which patterns decide that pane right now
 ```
 
 Relative `state_dir`, `socket_path` and `queue` paths are read relative to the config file, so it behaves the same from cron as from your shell. Queue files are one task per line; blank lines and `#` comments are skipped. A paused pane resumes with `./babysitter --config babysitter.toml --resume NAME` (or by deleting `<state_dir>/<name>.paused`; `--resume` also clears the error streak).
@@ -35,6 +36,8 @@ Relative `state_dir`, `socket_path` and `queue` paths are read relative to the c
 See `babysitter.toml`. Each `[[panes]]` entry has a `name`, an explicit tmux `target`, an agent `kind` and a `queue` file. A *kind* is four lists of regexes: `idle`, `busy`, `error`, `permission`, plus an optional `ignore` list of patterns (timers, spinners) that are blanked out before the "screen unchanged" check, so an agent whose elapsed-time counter ticks can still be caught when it hangs. The built-in `generic` defaults and the commented examples are **starting points to tune** against what your own agents actually print. They are not matched to any specific product's screen.
 
 `examples/three-kinds.toml` is a worked config with three kinds of pane (a chat-style agent, a REPL-style agent and a build loop), covered by the unit tests.
+
+To tune a kind, run `--explain NAME` against a live pane, or save a screen to a file and pass `--screen FILE`: it prints which regex matched in each category and why the state came out as it did. It only reads.
 
 Python 3.11+ reads the config with `tomllib`; older Pythons use a small built-in parser that handles the subset the sample uses (tables, `[[panes]]`, single-line strings, numbers, booleans and string arrays).
 

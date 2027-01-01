@@ -191,6 +191,26 @@ def classify(screen, kind, tail):
     return "unknown"
 
 
+def explain(screen, kind, tail):
+    """Say which pattern decided the state: a tuning aid, read-only."""
+    lines = [l for l in screen.splitlines() if l.strip()][-tail:]
+    text = "\n".join(lines)
+    out = ["state: %s (looked at the last %d non-blank lines)" % (classify(screen, kind, tail), len(lines))]
+    for key in ("permission", "busy", "error"):
+        found = None
+        for p in kind.get(key, []):
+            m = re.search(p, text, re.M)
+            if m:
+                found = "matched %r on %r" % (p, m.group(0).strip()[:60])
+                break
+        out.append("  %-10s %s" % (key, found or "no match"))
+    last = lines[-1] if lines else ""
+    idle = next((p for p in kind.get("idle", []) if re.search(p, last)), None)
+    out.append("  %-10s %s" % ("idle", "last line %r matches %r" % (last, idle) if idle else "last line %r matches nothing" % last))
+    out.append("order: permission, busy, error, then idle on the last line; the first hit wins")
+    return out
+
+
 def fingerprint(screen, kind):
     """Hash of the screen with the kind's `ignore` patterns blanked out.
 
@@ -406,6 +426,8 @@ def main():
     ap.add_argument("--check-config", action="store_true", help="validate the config, look for each target and queue, and exit")
     ap.add_argument("--status", action="store_true", help="print each pane's last known state and exit")
     ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
+    ap.add_argument("--explain", metavar="NAME", help="show which patterns match the named pane's screen now and exit (read-only)")
+    ap.add_argument("--screen", metavar="FILE", help="with --explain: use this saved screen instead of capturing the pane")
     ap.add_argument("--timestamps", action="store_true", help="prefix ALERT lines with the local time (handy in a log file)")
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
@@ -423,6 +445,19 @@ def main():
         sys.exit(1 if problems else 0)
     if args.status:
         print("\n".join(status_lines(st, panes))); return
+    if args.explain:
+        pane = next((p for p in panes if p["name"] == args.explain), None)
+        if not pane:
+            die("no pane named %r in the config" % args.explain)
+        if args.screen:
+            with open(args.screen) as f:
+                screen = f.read()
+        else:
+            screen = capture(st, pane["target"])
+            if screen is None:
+                die("could not capture %s" % pane["target"])
+        print("\n".join(["pane %s (kind %s)" % (pane["name"], pane["kind"])] + explain(screen, kinds[pane["kind"]], int(st["tail_lines"]))))
+        return
     if args.resume:
         sys.exit(resume(st, panes, args.resume))
     if args.once or not args.interval:

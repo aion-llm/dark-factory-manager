@@ -44,6 +44,12 @@ Print each pane's last known state and exit.
 .BI \-\-resume " NAME"
 Un-pause a pane and clear its error streak.
 .TP
+.BI \-\-explain " NAME"
+Show which patterns match the named pane's screen now, and which one decided its state. Read-only.
+.TP
+.BI \-\-screen " FILE"
+With \fB\-\-explain\fR, use a saved screen instead of capturing the pane.
+.TP
 .B \-\-timestamps
 Prefix ALERT lines with the local time.
 .TP

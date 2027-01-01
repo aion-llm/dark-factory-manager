@@ -9,6 +9,8 @@ _arguments -s \
   '--check-config[validate targets and queues and exit]' \
   '--status[print each pane'"'"'s last known state and exit]' \
   '--resume=[un-pause the named pane and exit]:pane name:' \
+  '--explain=[show which patterns match a pane now and exit]:pane name:' \
+  '--screen=[with --explain, read a saved screen]:file:_files' \
   '--timestamps[prefix ALERT lines with the local time]' \
   '(-v --verbose)'{-v,--verbose}'[print per-pane state every pass]' \
   '(-h --help)'{-h,--help}'[show help]'

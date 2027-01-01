@@ -4,6 +4,7 @@
 - New commands: `--status`, `--resume NAME`, `--check-config`.
 - New options: `--timestamps`; settings `notify_cmd` and `idle_alert_checks`.
 - Per-kind `ignore` patterns, so a ticking timer can't hide a stalled agent.
+- `--explain NAME` (with `--screen FILE`) shows which patterns decided a pane's state.
 - `examples/three-kinds.toml`: a documented config for three kinds of pane.
 - Relative paths in the config resolve against the config file.
 - A bad regex is rejected at startup.

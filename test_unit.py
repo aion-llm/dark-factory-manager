@@ -182,6 +182,37 @@ class ResolvePaths(unittest.TestCase):
         self.assertEqual(out["settings"]["state_dir"], "/var/x")
 
 
+class Explain(unittest.TestCase):
+    def test_names_the_pattern_that_decided(self):
+        out = "\n".join(b.explain("Allow this command? (y/n)\n", b.GENERIC_KIND, 15))
+        self.assertIn("state: waiting", out)
+        self.assertRegex(out, r"permission\s+matched")
+        self.assertRegex(out, r"busy\s+no match")
+
+    def test_idle_reports_the_last_line(self):
+        out = "\n".join(b.explain("done\n> \n", b.GENERIC_KIND, 15))
+        self.assertIn("state: idle", out)
+        self.assertRegex(out, r"idle\s+last line '> ' matches")
+
+    def test_unknown_says_nothing_matched(self):
+        out = "\n".join(b.explain("just text\n", b.GENERIC_KIND, 15))
+        self.assertIn("state: unknown", out)
+        self.assertIn("matches nothing", out)
+
+    def test_cli_explain_with_a_saved_screen(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            scr = os.path.join(d, "screen.txt")
+            with open(scr, "w") as f:
+                f.write("Traceback (most recent call last):\n")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "babysitter"), "--config",
+                                os.path.join(HERE, "examples", "three-kinds.toml"),
+                                "--explain", "repl", "--screen", scr], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("pane repl (kind repl-agent)", r.stdout)
+        self.assertIn("state: errored", r.stdout)
+
+
 class ExampleConfig(unittest.TestCase):
     def setUp(self):
         cfg = b.load_config(os.path.join(HERE, "examples", "three-kinds.toml"))
