@@ -130,5 +130,12 @@ out=$($B --health); has "stale heartbeat alerts" "$out" "ALERT babysitter"
 out=$($B --status); has "status lists the paused pane" "$out" "err .*paused"
 has "status lists the idle pane" "$out" "idler .*idle"
 
+out=$($B --check-config); rc=$?
+[ $rc = 0 ] && ok "check-config passes on a healthy config" || bad "check-config passes on a healthy config"
+has "check-config lists the panes" "$out" "idler .*ok"
+sed 's/t:3/t:9/' "$W/cfg.toml" > "$W/cfg2.toml"
+out=$(python3 "$HERE/babysitter" --config "$W/cfg2.toml" --check-config); rc=$?
+{ [ $rc = 1 ] && echo "$out" | grep -q "t:9 not found"; } && ok "check-config flags a missing target" || bad "check-config flags a missing target"
+
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit $fail

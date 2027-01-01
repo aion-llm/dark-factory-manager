@@ -363,6 +363,22 @@ def status_lines(st, panes, now=None):
     return out
 
 
+def check_config(st, panes):
+    """Read-only sanity check: can each target be seen, does each queue exist?
+    Returns (lines, number_of_problems)."""
+    lines, problems = [], 0
+    for p in panes:
+        notes = []
+        if capture(st, p["target"]) is None:
+            notes.append("tmux target %s not found" % p["target"])
+        q = p.get("queue")
+        if q and not os.path.exists(q):
+            notes.append("queue file %s does not exist" % q)
+        problems += bool(notes)
+        lines.append("%-14s %s" % (p["name"], "; ".join(notes) or "ok"))
+    return lines, problems
+
+
 def resume(st, panes, name):
     """Un-pause a pane: drop its .paused marker and its error streak."""
     if name not in [p["name"] for p in panes]:
@@ -387,6 +403,7 @@ def main():
     ap.add_argument("--interval", type=float, default=0, help="loop every N seconds")
     ap.add_argument("--dry-run", action="store_true", help="show decisions, send nothing, change nothing")
     ap.add_argument("--health", action="store_true", help="check the watcher's heartbeat and exit")
+    ap.add_argument("--check-config", action="store_true", help="validate the config, look for each target and queue, and exit")
     ap.add_argument("--status", action="store_true", help="print each pane's last known state and exit")
     ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
     ap.add_argument("--timestamps", action="store_true", help="prefix ALERT lines with the local time (handy in a log file)")
@@ -400,6 +417,10 @@ def main():
         NOTIFY = list(st["notify_cmd"])
     if args.health:
         sys.exit(health(st))
+    if args.check_config:
+        lines, problems = check_config(st, panes)
+        print("\n".join(lines))
+        sys.exit(1 if problems else 0)
     if args.status:
         print("\n".join(status_lines(st, panes))); return
     if args.resume:

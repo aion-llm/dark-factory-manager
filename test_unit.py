@@ -200,6 +200,23 @@ class Timestamps(unittest.TestCase):
         self.assertRegex(self.alert_text(), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d ALERT a: stalled\n$")
 
 
+class CheckConfig(unittest.TestCase):
+    def test_reports_missing_target_and_queue(self):
+        old = b.capture
+        b.capture = lambda st, t: "screen" if t == "s:0" else None
+        try:
+            panes = [{"name": "a", "target": "s:0", "queue": "/nonexistent/q.txt"},
+                     {"name": "b", "target": "s:1"},
+                     {"name": "c", "target": "s:0"}]
+            lines, problems = b.check_config({}, panes)
+        finally:
+            b.capture = old
+        self.assertEqual(problems, 2)
+        self.assertIn("queue file /nonexistent/q.txt does not exist", lines[0])
+        self.assertIn("tmux target s:1 not found", lines[1])
+        self.assertTrue(lines[2].endswith("ok"))
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:
