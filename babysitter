@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""babysitter - keeps the dark factory running. Calls you only when something's on fire.
+
+Watches tmux panes running AI coding agents, classifies each one, feeds idle
+agents from a queue file, and prints a line only when a human is needed.
+Standard library only. Python 3.11+ uses tomllib; older Pythons use a tiny
+built-in parser for the subset of TOML used by the sample config.
+"""
+import argparse, hashlib, json, os, re, subprocess, sys, time
+
+DEFAULTS = {
+    "socket": "",            # tmux -L name (required unless socket_path is set)
+    "socket_path": "",       # tmux -S path (alternative to socket)
+    "state_dir": ".babysitter-state",
+    "tail_lines": 15,        # how many bottom lines of a pane are classified
+    "stall_checks": 5,       # unchanged checks before a busy pane is "stalled"
+    "error_limit": 2,        # errored checks in a row before pausing a pane
+    "send_delay": 0.3,       # seconds between typed text and Enter
+    "heartbeat_max_age": 300,
+}
+GENERIC_KIND = {  # starting points only - tune for your agent's actual screen
+    "idle": [r"^\s*[>$#❯]\s*$", r"^\s*[>$#❯]\s+\S*$"],
+    "busy": [r"(?i)\b(working|thinking|running|generating)\b", r"[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]"],
+    "error": [r"(?i)\b(error|traceback|fatal|rate.?limit|overloaded)\b"],
+    "permission": [r"(?i)\b(allow|approve|permission|proceed)\b.*\?", r"(?i)\(y/n\)|\[y/N\]|\[Y/n\]"],
+}
+
+
+# ---------- config ----------
+def _val(s):
+    s = s.strip()
+    if s[:1] == "'" and s.endswith("'") and len(s) > 1:
+        return s[1:-1]
+    if s[:1] == '"':
+        return json.loads(s)
+    if s in ("true", "false"):
+        return s == "true"
+    if s[:1] == "[":
+        out, i = [], 1
+        while i < len(s):
+            c = s[i]
+            if c == "'":
+                j = s.index("'", i + 1); out.append(s[i + 1:j]); i = j + 1
+            elif c == '"':
+                j = i + 1
+                while s[j] != '"':
+                    j += 2 if s[j] == "\\" else 1
+                out.append(json.loads(s[i:j + 1])); i = j + 1
+            else:
+                i += 1
+        return out
+    try:
+        return int(s)
+    except ValueError:
+        return float(s)
+
+
+def _strip_comment(line):
+    q = None
+    for i, c in enumerate(line):
+        if q:
+            if c == q:
+                q = None
+        elif c in "'\"":
+            q = c
+        elif c == "#":
+            return line[:i]
+    return line
+
+
+def mini_toml(text):
+    root, cur = {}, None
+    cur = root
+    buf = ""
+    for raw in text.splitlines():
+        line = _strip_comment(raw).strip()
+        if not line and not buf:
+            continue
+        if buf or (line.startswith("[") is False and "=" in line and line.split("=", 1)[1].strip().startswith("[") and line.count("[") > line.count("]")):
+            buf += " " + line
+            if buf.count("[") > buf.count("]"):
+                continue
+            line, buf = buf.strip(), ""
+        if line.startswith("[["):
+            name = line.strip("[] ")
+            root.setdefault(name, []).append({})
+            cur = root[name][-1]
+        elif line.startswith("["):
+            cur = root
+            for part in line.strip("[] ").split("."):
+                cur = cur.setdefault(part, {})
+        elif "=" in line:
+            k, v = line.split("=", 1)
+            cur[k.strip()] = _val(v)
+    return root
+
+
+def load_config(path):
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        import tomllib
+        return tomllib.loads(raw.decode())
+    except ImportError:
+        return mini_toml(raw.decode())
+
+
+def build(cfg):
+    st = dict(DEFAULTS); st.update(cfg.get("settings", {}))
+    if not (st["socket"] or st["socket_path"]):
+        die("refusing to run: set settings.socket (tmux -L name) or settings.socket_path (tmux -S path) explicitly. "
+            "babysitter never falls back to your default tmux server.")
+    kinds = {"generic": GENERIC_KIND}
+    for n, k in cfg.get("kinds", {}).items():
+        kinds[n] = {**GENERIC_KIND, **k}
+    panes = cfg.get("panes", [])
+    if not panes:
+        die("no [[panes]] configured")
+    for p in panes:
+        for key in ("name", "target"):
+            if not p.get(key):
+                die("every pane needs an explicit name and tmux target; missing %r in %r" % (key, p))
+        p.setdefault("kind", "generic"); p.setdefault("queue", "")
+        if p["kind"] not in kinds:
+            die("pane %s: unknown kind %r" % (p["name"], p["kind"]))
+    return st, kinds, panes
+
+
+def die(msg):
+    print("babysitter: " + msg, file=sys.stderr); sys.exit(2)
+
+
+# ---------- tmux ----------
+def tmux(st, *args):
+    base = ["tmux"] + (["-S", st["socket_path"]] if st["socket_path"] else ["-L", st["socket"]])
+    return subprocess.run(base + list(args), capture_output=True, text=True)
+
+
+def capture(st, target):
+    r = tmux(st, "capture-pane", "-p", "-t", target)
+    return r.stdout if r.returncode == 0 else None
+
+
+def send(st, target, text):
+    tmux(st, "send-keys", "-t", target, "-l", "--", text)
+    time.sleep(float(st["send_delay"]))   # Enter in a separate call, after a pause
+    tmux(st, "send-keys", "-t", target, "Enter")
+
+
+# ---------- classification ----------
+def classify(screen, kind, tail):
+    lines = [l for l in screen.splitlines() if l.strip()][-tail:]
+    text = "\n".join(lines)
+    def hit(key):
+        return any(re.search(p, text, re.M) for p in kind.get(key, []))
+    if hit("permission"):
+        return "waiting"
+    if hit("busy"):
+        return "busy"
+    if hit("error"):
+        return "errored"
+    last = lines[-1] if lines else ""
+    if any(re.search(p, last) for p in kind.get("idle", [])):
+        return "idle"
+    return "unknown"
+
+
+# ---------- queue ----------
+def pop_queue(path):
+    if not path or not os.path.exists(path):
+        return None
+    with open(path) as f:
+        lines = f.read().splitlines()
+    for i, l in enumerate(lines):
+        if l.strip() and not l.lstrip().startswith("#"):
+            rest = lines[:i] + lines[i + 1:]
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                f.write("\n".join(rest) + ("\n" if rest else ""))
+            os.replace(tmp, path)
+            return l.strip()
+    return None
+
+
+def queue_has(path):
+    if not path or not os.path.exists(path):
+        return False
+    return any(l.strip() and not l.lstrip().startswith("#") for l in open(path))
+
+
+# ---------- one pass ----------
+def load_state(sd, name):
+    try:
+        return json.load(open(os.path.join(sd, name + ".json")))
+    except Exception:
+        return {}
+
+
+def save_state(sd, name, s):
+    tmp = os.path.join(sd, name + ".json.tmp")
+    json.dump(s, open(tmp, "w")); os.replace(tmp, os.path.join(sd, name + ".json"))
+
+
+def alert(msg):
+    print("ALERT " + msg, flush=True)
+
+
+def check_pane(st, kinds, p, args):
+    sd = st["state_dir"]; name = p["name"]
+    s = {} if args.dry_run and not os.path.isdir(sd) else load_state(sd, name)
+    log = (lambda m: print("[%s] %s" % (name, m), flush=True)) if (args.verbose or args.dry_run) else (lambda m: None)
+    if os.path.exists(os.path.join(sd, name + ".paused")):
+        log("paused (delete %s.paused to resume)" % os.path.join(sd, name)); return "paused"
+    screen = capture(st, p["target"])
+    if screen is None:
+        if not s.get("gone"):
+            alert("%s: tmux target %s not found" % (name, p["target"]))
+        s["gone"] = True
+        if not args.dry_run: save_state(sd, name, s)
+        return "gone"
+    s["gone"] = False
+    h = hashlib.sha1(screen.encode()).hexdigest()
+    state = classify(screen, kinds[p["kind"]], int(st["tail_lines"]))
+    changed = h != s.get("hash")
+    s["unchanged"] = 0 if changed else s.get("unchanged", 0) + 1
+    if changed:
+        s["stall_alerted"] = False; s["perm_alerted"] = False
+    s["hash"] = h
+    s["errors"] = s.get("errors", 0) + 1 if state == "errored" else 0
+    log("state=%s unchanged=%d errors=%d" % (state, s["unchanged"], s["errors"]))
+
+    if state == "waiting":
+        if not s.get("perm_alerted"):
+            alert("%s: waiting for a human (permission prompt) - not answering it" % name)
+            s["perm_alerted"] = True
+    elif state == "errored" and s["errors"] >= int(st["error_limit"]):
+        alert("%s: errored %d checks in a row, queue paused" % (name, s["errors"]))
+        if not args.dry_run:
+            open(os.path.join(sd, name + ".paused"), "w").write("errored\n")
+    elif state != "idle" and s["unchanged"] >= int(st["stall_checks"]):
+        if not s.get("stall_alerted"):
+            alert("%s: stalled - output unchanged for %d checks" % (name, s["unchanged"]))
+            s["stall_alerted"] = True
+    elif state == "idle" and queue_has(p["queue"]):
+        if h == s.get("nudge_hash"):
+            log("idle, but nothing changed since last nudge - not nudging again")
+        elif args.dry_run:
+            log("DRY-RUN would send next queued line to %s" % p["target"])
+        else:
+            task = pop_queue(p["queue"])
+            send(st, p["target"], task)
+            s["nudge_hash"] = h
+            log("nudged: %s" % task[:60])
+    if not args.dry_run:
+        save_state(sd, name, s)
+    return state
+
+
+def run_pass(st, kinds, panes, args):
+    if not args.dry_run:
+        os.makedirs(st["state_dir"], exist_ok=True)
+    res = {p["name"]: check_pane(st, kinds, p, args) for p in panes}
+    if not args.dry_run:
+        open(os.path.join(st["state_dir"], "heartbeat"), "w").write(str(time.time()))
+    return res
+
+
+def health(st):
+    hb = os.path.join(st["state_dir"], "heartbeat")
+    try:
+        age = time.time() - float(open(hb).read())
+    except Exception:
+        alert("babysitter: no heartbeat - the watcher is not running"); return 1
+    if age > float(st["heartbeat_max_age"]):
+        alert("babysitter: last heartbeat %ds ago - the watcher died or expired, re-arm it" % age); return 1
+    print("babysitter ok (heartbeat %ds ago)" % age); return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="tmux supervisor for unattended AI coding agents")
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--once", action="store_true", help="single pass")
+    ap.add_argument("--interval", type=float, default=0, help="loop every N seconds")
+    ap.add_argument("--dry-run", action="store_true", help="show decisions, send nothing, change nothing")
+    ap.add_argument("--health", action="store_true", help="check the watcher's heartbeat and exit")
+    ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
+    args = ap.parse_args()
+    st, kinds, panes = build(load_config(args.config))
+    if args.health:
+        sys.exit(health(st))
+    if args.once or not args.interval:
+        run_pass(st, kinds, panes, args); return
+    try:
+        while True:
+            run_pass(st, kinds, panes, args)
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        alert("babysitter: stopped - nobody is watching the panes now")
+    except Exception as e:
+        alert("babysitter: crashed (%s) - nobody is watching the panes now" % e); raise
+
+
+if __name__ == "__main__":
+    main()

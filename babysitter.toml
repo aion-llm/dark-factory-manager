@@ -1,0 +1,40 @@
+# Sample config. The regexes are generic STARTING POINTS - tune them against
+# what your own agents actually print. Use single-quoted (literal) strings for regexes.
+
+[settings]
+# REQUIRED: babysitter never talks to your default tmux server.
+# Use a dedicated socket: start agents with `tmux -L factory new-session ...`
+socket = "factory"
+# socket_path = "/path/to/tmux.sock"     # alternative (tmux -S)
+state_dir = ".babysitter-state"
+tail_lines = 15        # bottom lines of each pane that get classified
+stall_checks = 5       # unchanged checks before a busy pane counts as stalled
+error_limit = 2        # errored checks in a row before the pane is paused
+send_delay = 0.3       # pause between typed text and Enter
+heartbeat_max_age = 300
+
+# Kinds override any of: idle, busy, error, permission (lists of regexes).
+# Unlisted keys fall back to the generic defaults. Examples to adapt:
+[kinds.example-chat-cli]
+idle = ['^\s*>\s*$']
+busy = ['(?i)esc to interrupt', '(?i)thinking']
+error = ['(?i)api error', '(?i)rate limit']
+permission = ['(?i)do you want to (proceed|allow)', '\(y/n\)']
+
+# [kinds.example-repl-agent]
+# idle = ['^\S*\$ $']
+# busy = ['[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]']
+# error = ['(?i)traceback', '(?i)fatal']
+# permission = ['(?i)approve\?']
+
+[[panes]]
+name = "worker-a"
+target = "factory:0.0"       # explicit tmux target, required
+kind = "example-chat-cli"
+queue = "queues/worker-a.txt"  # one task per line; blank lines and # comments skipped
+
+[[panes]]
+name = "worker-b"
+target = "factory:0.1"
+kind = "generic"
+queue = "queues/worker-b.txt"
