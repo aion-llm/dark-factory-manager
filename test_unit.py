@@ -1,0 +1,84 @@
+"""Unit tests that need no tmux. Run: python3 test_unit.py"""
+import importlib.machinery
+import importlib.util
+import os
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_loader = importlib.machinery.SourceFileLoader("babysitter", os.path.join(HERE, "babysitter"))
+_spec = importlib.util.spec_from_loader("babysitter", _loader)
+b = importlib.util.module_from_spec(_spec)
+_loader.exec_module(b)
+
+
+def _read(p):
+    with open(p) as f:
+        return f.read()
+
+
+class Classify(unittest.TestCase):
+    def c(self, screen, kind=None):
+        return b.classify(screen, kind or b.GENERIC_KIND, 15)
+
+    def test_idle_prompt(self):
+        self.assertEqual(self.c("some output\n> "), "idle")
+
+    def test_busy_beats_error(self):
+        self.assertEqual(self.c("error: old\nthinking...\n"), "busy")
+
+    def test_permission_beats_busy(self):
+        self.assertEqual(self.c("running\nAllow this command? (y/n)\n"), "waiting")
+
+    def test_error(self):
+        self.assertEqual(self.c("Traceback (most recent call last):\n"), "errored")
+
+    def test_unknown(self):
+        self.assertEqual(self.c("just some text\n"), "unknown")
+
+    def test_only_tail_is_looked_at(self):
+        screen = "Error: long ago\n" + "\n".join("line %d" % i for i in range(30)) + "\n> "
+        self.assertEqual(self.c(screen), "idle")
+
+    def test_empty_screen(self):
+        self.assertEqual(self.c(""), "unknown")
+
+
+class Queue(unittest.TestCase):
+    def test_pop_skips_blanks_and_comments(self):
+        with tempfile.TemporaryDirectory() as d:
+            q = os.path.join(d, "q.txt")
+            with open(q, "w") as f:
+                f.write("# note\n\nfirst\nsecond\n")
+            self.assertTrue(b.queue_has(q))
+            self.assertEqual(b.pop_queue(q), "first")
+            self.assertEqual(_read(q), "# note\n\nsecond\n")
+            self.assertEqual(b.pop_queue(q), "second")
+            self.assertFalse(b.queue_has(q))
+            self.assertIsNone(b.pop_queue(q))
+
+    def test_missing_queue(self):
+        self.assertIsNone(b.pop_queue("/nonexistent/queue.txt"))
+        self.assertFalse(b.queue_has(""))
+
+
+class MiniToml(unittest.TestCase):
+    def test_sample_subset(self):
+        cfg = b.mini_toml(
+            "[settings]\nsocket = \"f\" # c\nstall_checks = 5\nflag = true\n"
+            "[kinds.x]\nidle = ['^>$', \"a\\\\b\"]\n"
+            "[[panes]]\nname = \"a\"\ntarget = \"f:0\"\n[[panes]]\nname = \"b\"\ntarget = \"f:1\"\n")
+        self.assertEqual(cfg["settings"], {"socket": "f", "stall_checks": 5, "flag": True})
+        self.assertEqual(cfg["kinds"]["x"]["idle"], ["^>$", "a\\b"])
+        self.assertEqual([p["name"] for p in cfg["panes"]], ["a", "b"])
+
+    def test_multiline_array(self):
+        cfg = b.mini_toml("[k]\nidle = [\n  'a',\n  'b',\n]\n")
+        self.assertEqual(cfg["k"]["idle"], ["a", "b"])
+
+    def test_hash_inside_string_is_kept(self):
+        self.assertEqual(b.mini_toml("x = 'a#b'\n")["x"], "a#b")
+
+
+if __name__ == "__main__":
+    unittest.main()
