@@ -1,6 +1,8 @@
 """Unit tests that need no tmux. Run: python3 test_unit.py"""
 import importlib.machinery
 import importlib.util
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -104,6 +106,40 @@ class Notify(unittest.TestCase):
     def test_a_missing_notify_program_does_not_crash(self):
         b.NOTIFY = ["/nonexistent/notifier"]
         b.alert("a: stalled")
+
+
+class IdleStarvation(unittest.TestCase):
+    def run_checks(self, n, queue_text):
+        class Args:
+            dry_run = False
+            verbose = False
+        with tempfile.TemporaryDirectory() as d:
+            q = os.path.join(d, "q.txt")
+            with open(q, "w") as f:
+                f.write(queue_text)
+            st = dict(b.DEFAULTS, state_dir=d, idle_alert_checks=2, send_delay=0)
+            kinds = {"generic": b.GENERIC_KIND}
+            pane = {"name": "a", "target": "x:0", "kind": "generic", "queue": q}
+            old_cap, old_send = b.capture, b.send
+            b.capture, b.send = lambda st, t: "done\n> ", lambda *a: None
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    for _ in range(n):
+                        b.check_pane(st, kinds, pane, Args)
+            finally:
+                b.capture, b.send = old_cap, old_send
+            return buf.getvalue()
+
+    def test_alert_once_after_limit_with_empty_queue(self):
+        out = self.run_checks(4, "")
+        self.assertEqual(out.count("idle with an empty queue"), 1)
+
+    def test_no_alert_before_limit(self):
+        self.assertNotIn("ALERT", self.run_checks(1, ""))
+
+    def test_no_alert_while_queue_has_work(self):
+        self.assertNotIn("idle with an empty queue", self.run_checks(3, "a\nb\nc\n"))
 
 
 class Queue(unittest.TestCase):

@@ -17,6 +17,7 @@ DEFAULTS = {
     "error_limit": 2,        # errored checks in a row before pausing a pane
     "send_delay": 0.3,       # seconds between typed text and Enter
     "heartbeat_max_age": 300,
+    "idle_alert_checks": 0,  # idle with an empty queue this many checks -> ALERT (0 = off)
     "notify_cmd": [],        # argv run on every ALERT, message appended as the last argument
 }
 GENERIC_KIND = {  # starting points only - tune for your agent's actual screen
@@ -279,6 +280,14 @@ def check_pane(st, kinds, p, args):
             send(st, p["target"], task)
             s["nudge_hash"] = h
             log("nudged: %s" % task[:60])
+    starving = state == "idle" and not queue_has(p["queue"])
+    s["idle_empty"] = s.get("idle_empty", 0) + 1 if starving else 0
+    limit = int(st["idle_alert_checks"])
+    if not starving:
+        s["idle_alerted"] = False
+    elif limit and s["idle_empty"] >= limit and not s.get("idle_alerted"):
+        alert("%s: idle with an empty queue for %d checks - nothing left to do" % (name, s["idle_empty"]))
+        s["idle_alerted"] = True
     if not args.dry_run:
         save_state(sd, name, s)
     return state
