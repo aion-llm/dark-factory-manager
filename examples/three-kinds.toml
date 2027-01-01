@@ -1,0 +1,52 @@
+# Example: three kinds of pane in one factory. Copy, then tune every regex
+# against what your own panes really print (use --once --dry-run -v).
+# All three kinds are generic shapes, not tied to any product.
+
+[settings]
+socket = "factory"
+state_dir = ".babysitter-state"
+stall_checks = 6
+idle_alert_checks = 10   # alert once if a pane sits idle with nothing queued
+
+# 1. A chat-style coding agent: a "> " prompt, a status line while it works.
+[kinds.chat-agent]
+idle = ['^\s*>\s*$']
+busy = ['(?i)esc to interrupt', '(?i)\bthinking\b']
+error = ['(?i)api error', '(?i)rate limit', '(?i)overloaded']
+permission = ['(?i)do you want to (proceed|allow)', '\(y/n\)']
+ignore = ['\d+s\b', '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]']
+
+# 2. A REPL-style agent: a shell-like prompt, a spinner while it works.
+[kinds.repl-agent]
+idle = ['^\S*[$%] $']
+busy = ['[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', '(?i)\brunning\b']
+error = ['(?i)traceback', '(?i)\bfatal\b']
+permission = ['(?i)approve\?', '\[y/N\]']
+ignore = ['[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]']
+
+# 3. A plain build or test loop: no prompt to wait on, so "idle" is the shell
+# returning and "stalled" (no output change) is the alert you care about.
+[kinds.build-loop]
+idle = ['^\S*[$#] $']
+busy = ['(?i)\b(compiling|building|testing|linking)\b']
+error = ['(?i)\bFAILED\b', '(?i)\bpanic\b', '(?i)exit status [1-9]']
+permission = ['(?i)password:']
+ignore = ['\d+(\.\d+)?s\b', '\d+%']
+
+[[panes]]
+name = "chat"
+target = "factory:0.0"
+kind = "chat-agent"
+queue = "queues/chat.txt"
+
+[[panes]]
+name = "repl"
+target = "factory:0.1"
+kind = "repl-agent"
+queue = "queues/repl.txt"
+
+[[panes]]
+name = "build"
+target = "factory:1.0"
+kind = "build-loop"
+queue = "queues/build.txt"

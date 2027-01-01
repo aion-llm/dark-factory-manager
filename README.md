@@ -34,6 +34,8 @@ Relative `state_dir`, `socket_path` and `queue` paths are read relative to the c
 
 See `babysitter.toml`. Each `[[panes]]` entry has a `name`, an explicit tmux `target`, an agent `kind` and a `queue` file. A *kind* is four lists of regexes: `idle`, `busy`, `error`, `permission`, plus an optional `ignore` list of patterns (timers, spinners) that are blanked out before the "screen unchanged" check, so an agent whose elapsed-time counter ticks can still be caught when it hangs. The built-in `generic` defaults and the commented examples are **starting points to tune** against what your own agents actually print. They are not matched to any specific product's screen.
 
+`examples/three-kinds.toml` is a worked config with three kinds of pane (a chat-style agent, a REPL-style agent and a build loop), covered by the unit tests.
+
 Python 3.11+ reads the config with `tomllib`; older Pythons use a small built-in parser that handles the subset the sample uses (tables, `[[panes]]`, single-line strings, numbers, booleans and string arrays).
 
 ## Safety

@@ -182,6 +182,33 @@ class ResolvePaths(unittest.TestCase):
         self.assertEqual(out["settings"]["state_dir"], "/var/x")
 
 
+class ExampleConfig(unittest.TestCase):
+    def setUp(self):
+        cfg = b.load_config(os.path.join(HERE, "examples", "three-kinds.toml"))
+        self.st, self.kinds, self.panes = b.build(cfg)
+
+    def cls(self, kind, screen):
+        return b.classify(screen, self.kinds[kind], 15)
+
+    def test_three_panes_three_kinds(self):
+        self.assertEqual([p["kind"] for p in self.panes], ["chat-agent", "repl-agent", "build-loop"])
+
+    def test_chat_agent_states(self):
+        self.assertEqual(self.cls("chat-agent", "done\n> \n"), "idle")
+        self.assertEqual(self.cls("chat-agent", "working (12s - esc to interrupt)\n"), "busy")
+        self.assertEqual(self.cls("chat-agent", "Do you want to proceed?\n"), "waiting")
+
+    def test_repl_agent_states(self):
+        self.assertEqual(self.cls("repl-agent", "ok\nrepl$ "), "idle")
+        self.assertEqual(self.cls("repl-agent", "\u280b\n"), "busy")
+        self.assertEqual(self.cls("repl-agent", "Traceback (most recent call last):\n"), "errored")
+
+    def test_build_loop_states(self):
+        self.assertEqual(self.cls("build-loop", "compiling crate 3/9\n"), "busy")
+        self.assertEqual(self.cls("build-loop", "test result: FAILED. 1 failed\n"), "errored")
+        self.assertEqual(self.cls("build-loop", "done\n$ "), "idle")
+
+
 class Timestamps(unittest.TestCase):
     def tearDown(self):
         b.TIMESTAMPS = False
