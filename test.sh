@@ -127,5 +127,8 @@ out=$($B --health); has "health reports ok" "$out" "babysitter ok"
 echo 0 > "$W/state/heartbeat"
 out=$($B --health); has "stale heartbeat alerts" "$out" "ALERT babysitter"
 
+out=$($B --status); has "status lists the paused pane" "$out" "err .*paused"
+has "status lists the idle pane" "$out" "idler .*idle"
+
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit $fail

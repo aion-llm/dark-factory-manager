@@ -71,6 +71,23 @@ class Resume(unittest.TestCase):
             b.resume({"state_dir": "/nonexistent"}, [{"name": "a"}], "zzz")
 
 
+class Status(unittest.TestCase):
+    def test_status_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = {"state_dir": d}
+            panes = [{"name": "a"}, {"name": "b"}, {"name": "c"}]
+            b.save_state(d, "a", {"state": "busy", "checked": 100.0, "unchanged": 2})
+            b.save_state(d, "b", {"state": "errored", "checked": 90.0, "errors": 2})
+            open(os.path.join(d, "b.paused"), "w").close()
+            lines = b.status_lines(st, panes, now=130.0)
+            self.assertIn("busy", lines[1])
+            self.assertIn("30s ago", lines[1])
+            self.assertIn("unchanged 2", lines[1])
+            self.assertIn("paused", lines[2])
+            self.assertIn("errors 2", lines[2])
+            self.assertIn("never", lines[3])
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

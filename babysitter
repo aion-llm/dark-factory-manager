@@ -241,6 +241,8 @@ def check_pane(st, kinds, p, args):
     if changed:
         s["stall_alerted"] = False; s["perm_alerted"] = False
     s["hash"] = h
+    s["state"] = state
+    s["checked"] = time.time()
     s["errors"] = s.get("errors", 0) + 1 if state == "errored" else 0
     log("state=%s unchanged=%d errors=%d" % (state, s["unchanged"], s["errors"]))
 
@@ -294,6 +296,28 @@ def health(st):
     print("babysitter ok (heartbeat %ds ago)" % age); return 0
 
 
+def status_lines(st, panes, now=None):
+    """One line per pane from the last pass's saved state. Reads only."""
+    now = time.time() if now is None else now
+    sd = st["state_dir"]
+    out = ["%-14s %-9s %-8s %s" % ("pane", "state", "checked", "notes")]
+    for p in panes:
+        name = p["name"]
+        s = load_state(sd, name)
+        paused = os.path.exists(os.path.join(sd, name + ".paused"))
+        state = "paused" if paused else s.get("state", "-")
+        ago = "%ds ago" % (now - s["checked"]) if "checked" in s else "never"
+        notes = []
+        if s.get("unchanged"):
+            notes.append("unchanged %d" % s["unchanged"])
+        if s.get("errors"):
+            notes.append("errors %d" % s["errors"])
+        if p.get("queue") and queue_has(p["queue"]):
+            notes.append("queue not empty")
+        out.append("%-14s %-9s %-8s %s" % (name, state, ago, ", ".join(notes)))
+    return out
+
+
 def resume(st, panes, name):
     """Un-pause a pane: drop its .paused marker and its error streak."""
     if name not in [p["name"] for p in panes]:
@@ -318,12 +342,15 @@ def main():
     ap.add_argument("--interval", type=float, default=0, help="loop every N seconds")
     ap.add_argument("--dry-run", action="store_true", help="show decisions, send nothing, change nothing")
     ap.add_argument("--health", action="store_true", help="check the watcher's heartbeat and exit")
+    ap.add_argument("--status", action="store_true", help="print each pane's last known state and exit")
     ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
     st, kinds, panes = build(load_config(args.config))
     if args.health:
         sys.exit(health(st))
+    if args.status:
+        print("\n".join(status_lines(st, panes))); return
     if args.resume:
         sys.exit(resume(st, panes, args.resume))
     if args.once or not args.interval:
