@@ -182,6 +182,24 @@ class ResolvePaths(unittest.TestCase):
         self.assertEqual(out["settings"]["state_dir"], "/var/x")
 
 
+class Timestamps(unittest.TestCase):
+    def tearDown(self):
+        b.TIMESTAMPS = False
+
+    def alert_text(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            b.alert("a: stalled")
+        return buf.getvalue()
+
+    def test_off_by_default(self):
+        self.assertEqual(self.alert_text(), "ALERT a: stalled\n")
+
+    def test_prefix_when_on(self):
+        b.TIMESTAMPS = True
+        self.assertRegex(self.alert_text(), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d ALERT a: stalled\n$")
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

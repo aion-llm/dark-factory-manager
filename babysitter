@@ -242,11 +242,13 @@ def save_state(sd, name, s):
     os.replace(tmp, os.path.join(sd, name + ".json"))
 
 
+TIMESTAMPS = False   # --timestamps: prefix printed ALERT lines with the time
 NOTIFY = []   # argv prefix from settings.notify_cmd; set by main()
 
 
 def alert(msg):
-    print("ALERT " + msg, flush=True)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S ") if TIMESTAMPS else ""
+    print(stamp + "ALERT " + msg, flush=True)
     if NOTIFY:
         try:  # no shell: the message is one extra argument
             subprocess.run(NOTIFY + ["ALERT " + msg], timeout=15,
@@ -387,11 +389,13 @@ def main():
     ap.add_argument("--health", action="store_true", help="check the watcher's heartbeat and exit")
     ap.add_argument("--status", action="store_true", help="print each pane's last known state and exit")
     ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
+    ap.add_argument("--timestamps", action="store_true", help="prefix ALERT lines with the local time (handy in a log file)")
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
     cfg_path = os.path.abspath(args.config)
     st, kinds, panes = build(resolve_paths(load_config(cfg_path), os.path.dirname(cfg_path)))
-    global NOTIFY
+    global NOTIFY, TIMESTAMPS
+    TIMESTAMPS = args.timestamps
     if not args.dry_run:
         NOTIFY = list(st["notify_cmd"])
     if args.health:
