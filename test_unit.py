@@ -164,6 +164,24 @@ class BuildValidation(unittest.TestCase):
             b.build({"panes": [{"name": "a", "target": "s:0"}]})
 
 
+class ResolvePaths(unittest.TestCase):
+    def test_relative_paths_follow_the_config_dir(self):
+        cfg = {"settings": {"socket": "s", "socket_path": "run/tmux.sock"},
+               "panes": [{"name": "a", "target": "s:0", "queue": "queues/a.txt"},
+                         {"name": "b", "target": "s:1", "queue": "/abs/b.txt"},
+                         {"name": "c", "target": "s:2"}]}
+        out = b.resolve_paths(cfg, "/cfg/dir")
+        self.assertEqual(out["settings"]["state_dir"], "/cfg/dir/.babysitter-state")
+        self.assertEqual(out["settings"]["socket_path"], "/cfg/dir/run/tmux.sock")
+        self.assertEqual(out["panes"][0]["queue"], "/cfg/dir/queues/a.txt")
+        self.assertEqual(out["panes"][1]["queue"], "/abs/b.txt")
+        self.assertNotIn("queue", out["panes"][2])
+
+    def test_absolute_state_dir_is_kept(self):
+        out = b.resolve_paths({"settings": {"state_dir": "/var/x"}}, "/cfg")
+        self.assertEqual(out["settings"]["state_dir"], "/var/x")
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

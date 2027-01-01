@@ -107,6 +107,23 @@ def load_config(path):
         return mini_toml(raw.decode())
 
 
+def resolve_paths(cfg, base):
+    """Make state_dir, socket_path and each queue relative to the config file's
+    directory, not to wherever the watcher was started from (cron, launchd...)."""
+    def fix(path):
+        return path if not path or os.path.isabs(path) else os.path.normpath(os.path.join(base, path))
+    st = cfg.setdefault("settings", {})
+    for key in ("state_dir", "socket_path"):
+        if key in st:
+            st[key] = fix(st[key])
+    st.setdefault("state_dir", ".babysitter-state")
+    st["state_dir"] = fix(st["state_dir"])
+    for p in cfg.get("panes", []):
+        if p.get("queue"):
+            p["queue"] = fix(p["queue"])
+    return cfg
+
+
 def build(cfg):
     st = dict(DEFAULTS); st.update(cfg.get("settings", {}))
     if not (st["socket"] or st["socket_path"]):
@@ -372,7 +389,8 @@ def main():
     ap.add_argument("--resume", metavar="NAME", help="un-pause the named pane and exit")
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
-    st, kinds, panes = build(load_config(args.config))
+    cfg_path = os.path.abspath(args.config)
+    st, kinds, panes = build(resolve_paths(load_config(cfg_path), os.path.dirname(cfg_path)))
     global NOTIFY
     if not args.dry_run:
         NOTIFY = list(st["notify_cmd"])
