@@ -12,6 +12,7 @@ stall_checks = 5       # unchanged checks before a busy pane counts as stalled
 error_limit = 2        # errored checks in a row before the pane is paused
 send_delay = 0.3       # pause between typed text and Enter
 heartbeat_max_age = 300
+idle_alert_checks = 0  # alert once when a pane sits idle with an empty queue this many checks (0 = off)
 # Optional: run this on every ALERT (no shell). The alert text is appended as the
 # last argument. Leave unset to just print ALERT lines. Not run with --dry-run.
 # notify_cmd = ['/usr/local/bin/my-notifier', '--title', 'factory']

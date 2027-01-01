@@ -15,6 +15,7 @@ Every pass, for each configured tmux pane, `babysitter` captures the bottom of t
 | errored | error pattern on screen | twice in a row: pause the pane, `ALERT` |
 | stalled | screen unchanged for N checks while not idle | `ALERT` (once) |
 | waiting | permission prompt on screen | `ALERT`. It never answers. |
+| starving | idle with an empty queue for `idle_alert_checks` checks (off by default) | `ALERT` (once) |
 
 It prints **only** `ALERT ...` lines (add `-v` for per-pane state). Quiet by default. Set `notify_cmd` in the config to also run a program of your choice on each alert; the alert text is appended as its last argument and no shell is involved.
 
