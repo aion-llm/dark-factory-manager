@@ -41,6 +41,16 @@ To tune a kind, run `--explain NAME` against a live pane, or save a screen to a 
 
 Python 3.11+ reads the config with `tomllib`; older Pythons use a small built-in parser that handles the subset the sample uses (tables, `[[panes]]`, single-line strings, numbers, booleans and string arrays).
 
+## Tuning a kind
+
+1. Capture what the pane shows in each state you care about (`tmux -L factory capture-pane -p -t factory:0.0 > idle.txt`, then again while busy, at a permission prompt and after an error).
+2. Run `./babysitter --config babysitter.toml --explain NAME --screen idle.txt` for each file. It says which regex decided, or that none did.
+3. Fix the regexes until every saved screen gives the state you expect. Order matters: permission beats busy, busy beats error, and idle is judged only on the last non-blank line.
+4. Put anything that ticks while nothing happens (timers, spinners, percentages) under `ignore`.
+5. Finish with `--once --dry-run -v` against the live panes.
+
+See `examples/three-kinds.toml` for three worked kinds.
+
 ## Safety
 
 - **It never approves permission prompts.** A permission prompt raises an ALERT and nothing is typed.
