@@ -14,6 +14,8 @@ bad() { echo "FAIL - $1"; fail=1; }
 has() { echo "$2" | grep -q "$3" && ok "$1" || { bad "$1"; echo "$2" | sed 's/^/     | /'; }; }
 lacks() { echo "$2" | grep -q "$3" && { bad "$1"; echo "$2" | sed 's/^/     | /'; } || ok "$1"; }
 
+python3 "$HERE/test_unit.py" >/dev/null 2>&1 && ok "unit tests pass" || bad "unit tests pass"
+
 # Imitated agents
 cat > "$W/idle.sh" <<'S'
 while true; do printf '> '; read l; echo "did: $l"; done
