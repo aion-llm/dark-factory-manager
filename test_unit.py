@@ -2,6 +2,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import sys
 import tempfile
 import unittest
 
@@ -86,6 +87,23 @@ class Status(unittest.TestCase):
             self.assertIn("paused", lines[2])
             self.assertIn("errors 2", lines[2])
             self.assertIn("never", lines[3])
+
+
+class Notify(unittest.TestCase):
+    def tearDown(self):
+        b.NOTIFY = []
+
+    def test_notify_gets_the_alert_as_last_argument(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "got.txt")
+            b.NOTIFY = [sys.executable, "-c",
+                        "import sys; open(sys.argv[1], 'w').write(sys.argv[2])", out]
+            b.alert("a: stalled")
+            self.assertEqual(_read(out), "ALERT a: stalled")
+
+    def test_a_missing_notify_program_does_not_crash(self):
+        b.NOTIFY = ["/nonexistent/notifier"]
+        b.alert("a: stalled")
 
 
 class Queue(unittest.TestCase):

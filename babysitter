@@ -17,6 +17,7 @@ DEFAULTS = {
     "error_limit": 2,        # errored checks in a row before pausing a pane
     "send_delay": 0.3,       # seconds between typed text and Enter
     "heartbeat_max_age": 300,
+    "notify_cmd": [],        # argv run on every ALERT, message appended as the last argument
 }
 GENERIC_KIND = {  # starting points only - tune for your agent's actual screen
     "idle": [r"^\s*[>$#❯]\s*$", r"^\s*[>$#❯]\s+\S*$"],
@@ -216,8 +217,17 @@ def save_state(sd, name, s):
     os.replace(tmp, os.path.join(sd, name + ".json"))
 
 
+NOTIFY = []   # argv prefix from settings.notify_cmd; set by main()
+
+
 def alert(msg):
     print("ALERT " + msg, flush=True)
+    if NOTIFY:
+        try:  # no shell: the message is one extra argument
+            subprocess.run(NOTIFY + ["ALERT " + msg], timeout=15,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print("babysitter: notify_cmd failed: %s" % exc, file=sys.stderr)
 
 
 def check_pane(st, kinds, p, args):
@@ -347,6 +357,9 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true", help="print per-pane state every pass")
     args = ap.parse_args()
     st, kinds, panes = build(load_config(args.config))
+    global NOTIFY
+    if not args.dry_run:
+        NOTIFY = list(st["notify_cmd"])
     if args.health:
         sys.exit(health(st))
     if args.status:
