@@ -1,0 +1,57 @@
+.TH BABYSITTER 1 "" "dark-factory-manager" "User Commands"
+.SH NAME
+babysitter \- tmux supervisor for unattended AI coding agents
+.SH SYNOPSIS
+.B babysitter
+\fB\-\-config\fR \fIFILE\fR [\fB\-\-once\fR | \fB\-\-interval\fR \fISECONDS\fR]
+[\fB\-\-dry\-run\fR] [\fB\-\-timestamps\fR] [\fB\-v\fR]
+.br
+.B babysitter
+\fB\-\-config\fR \fIFILE\fR
+(\fB\-\-health\fR | \fB\-\-check\-config\fR | \fB\-\-status\fR | \fB\-\-resume\fR \fINAME\fR)
+.SH DESCRIPTION
+Each pass, babysitter captures the bottom of every configured tmux pane and
+classifies it as idle, busy, errored, waiting or unknown. An idle pane is sent
+the next line of its queue file. Only ALERT lines are printed unless
+\fB\-v\fR is given. It never answers a permission prompt.
+.PP
+The config must name a dedicated tmux socket; babysitter never uses the
+default tmux server.
+.SH OPTIONS
+.TP
+.BI \-\-config " FILE"
+TOML config (required). Relative paths in it are relative to the file.
+.TP
+.B \-\-once
+Run one pass and exit.
+.TP
+.BI \-\-interval " SECONDS"
+Loop, one pass every \fISECONDS\fR.
+.TP
+.B \-\-dry\-run
+Show decisions; send nothing, pop nothing, write nothing, notify nobody.
+.TP
+.B \-\-health
+Check the watcher's heartbeat and exit. Prints an ALERT and exits 1 if it is
+missing or stale.
+.TP
+.B \-\-check\-config
+Look for each tmux target and queue file, and exit 1 if any is missing.
+.TP
+.B \-\-status
+Print each pane's last known state and exit.
+.TP
+.BI \-\-resume " NAME"
+Un-pause a pane and clear its error streak.
+.TP
+.B \-\-timestamps
+Prefix ALERT lines with the local time.
+.TP
+.BR \-v ", " \-\-verbose
+Print per-pane state every pass.
+.SH FILES
+.TP
+.I state_dir
+Per-pane state, \fB<name>.paused\fR markers and the \fBheartbeat\fR file.
+.SH SEE ALSO
+tmux(1)
