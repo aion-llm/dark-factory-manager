@@ -142,6 +142,28 @@ class IdleStarvation(unittest.TestCase):
         self.assertNotIn("idle with an empty queue", self.run_checks(3, "a\nb\nc\n"))
 
 
+class BuildValidation(unittest.TestCase):
+    base = {"settings": {"socket": "s"}, "panes": [{"name": "a", "target": "s:0"}]}
+
+    def test_bad_regex_is_reported_at_startup(self):
+        cfg = dict(self.base, kinds={"k": {"idle": ["(unclosed"]}})
+        with self.assertRaises(SystemExit):
+            b.build(cfg)
+
+    def test_good_config_builds(self):
+        st, kinds, panes = b.build(dict(self.base))
+        self.assertEqual(panes[0]["kind"], "generic")
+
+    def test_unknown_kind_is_refused(self):
+        cfg = {"settings": {"socket": "s"}, "panes": [{"name": "a", "target": "s:0", "kind": "nope"}]}
+        with self.assertRaises(SystemExit):
+            b.build(cfg)
+
+    def test_no_socket_is_refused(self):
+        with self.assertRaises(SystemExit):
+            b.build({"panes": [{"name": "a", "target": "s:0"}]})
+
+
 class Queue(unittest.TestCase):
     def test_pop_skips_blanks_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

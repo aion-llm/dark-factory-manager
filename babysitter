@@ -115,6 +115,13 @@ def build(cfg):
     kinds = {"generic": GENERIC_KIND}
     for n, k in cfg.get("kinds", {}).items():
         kinds[n] = {**GENERIC_KIND, **k}
+    for n, k in kinds.items():
+        for key in ("idle", "busy", "error", "permission", "ignore"):
+            for pat in k.get(key, []):
+                try:
+                    re.compile(pat)
+                except re.error as exc:
+                    die("kind %s: bad regex in %s: %r (%s)" % (n, key, pat, exc))
     panes = cfg.get("panes", [])
     if not panes:
         die("no [[panes]] configured")
