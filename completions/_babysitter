@@ -1,0 +1,14 @@
+#compdef babysitter
+# zsh completion for babysitter. Put this file in a directory on $fpath.
+_arguments -s \
+  '--config=[config file]:config file:_files -g "*.toml"' \
+  '--once[single pass]' \
+  '--interval=[loop every N seconds]:seconds:' \
+  '--dry-run[show decisions, send nothing, change nothing]' \
+  '--health[check the watcher heartbeat and exit]' \
+  '--check-config[validate targets and queues and exit]' \
+  '--status[print each pane'"'"'s last known state and exit]' \
+  '--resume=[un-pause the named pane and exit]:pane name:' \
+  '--timestamps[prefix ALERT lines with the local time]' \
+  '(-v --verbose)'{-v,--verbose}'[print per-pane state every pass]' \
+  '(-h --help)'{-h,--help}'[show help]'

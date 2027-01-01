@@ -137,5 +137,11 @@ sed 's/t:3/t:9/' "$W/cfg.toml" > "$W/cfg2.toml"
 out=$(python3 "$HERE/babysitter" --config "$W/cfg2.toml" --check-config); rc=$?
 { [ $rc = 1 ] && echo "$out" | grep -q "t:9 not found"; } && ok "check-config flags a missing target" || bad "check-config flags a missing target"
 
+# completions must mention every option
+for opt in $(python3 "$HERE/babysitter" --help | grep -o -- '--[a-z-]*' | sort -u); do
+    grep -q -- "$opt" "$HERE/completions/babysitter.bash" && grep -q -- "$opt" "$HERE/completions/_babysitter" \
+        && ok "completions know $opt" || bad "completions know $opt"
+done
+
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED"
 exit $fail

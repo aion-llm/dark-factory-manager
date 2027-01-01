@@ -1,0 +1,12 @@
+# bash completion for babysitter
+_babysitter() {
+    local cur prev
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    case "$prev" in
+        --config) COMPREPLY=($(compgen -f -- "$cur")); return ;;
+        --interval|--resume) return ;;
+    esac
+    COMPREPLY=($(compgen -W "--config --once --interval --dry-run --health --check-config --status --resume --timestamps --verbose -v --help -h" -- "$cur"))
+}
+complete -F _babysitter babysitter
