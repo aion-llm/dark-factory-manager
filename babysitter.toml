@@ -12,6 +12,9 @@ stall_checks = 5       # unchanged checks before a busy pane counts as stalled
 error_limit = 2        # errored checks in a row before the pane is paused
 send_delay = 0.3       # pause between typed text and Enter
 heartbeat_max_age = 300
+# Optional: run this on every ALERT (no shell). The alert text is appended as the
+# last argument. Leave unset to just print ALERT lines. Not run with --dry-run.
+# notify_cmd = ['/usr/local/bin/my-notifier', '--title', 'factory']
 
 # Kinds override any of: idle, busy, error, permission (lists of regexes).
 # Unlisted keys fall back to the generic defaults. Examples to adapt:

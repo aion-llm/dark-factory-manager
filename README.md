@@ -16,7 +16,7 @@ Every pass, for each configured tmux pane, `babysitter` captures the bottom of t
 | stalled | screen unchanged for N checks while not idle | `ALERT` (once) |
 | waiting | permission prompt on screen | `ALERT`. It never answers. |
 
-It prints **only** `ALERT ...` lines (add `-v` for per-pane state). Quiet by default.
+It prints **only** `ALERT ...` lines (add `-v` for per-pane state). Quiet by default. Set `notify_cmd` in the config to also run a program of your choice on each alert; the alert text is appended as its last argument and no shell is involved.
 
 ```sh
 tmux -L factory new-session -d -s factory   # agents live on a dedicated socket
