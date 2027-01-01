@@ -185,20 +185,24 @@ def pop_queue(path):
 def queue_has(path):
     if not path or not os.path.exists(path):
         return False
-    return any(l.strip() and not l.lstrip().startswith("#") for l in open(path))
+    with open(path) as f:
+        return any(l.strip() and not l.lstrip().startswith("#") for l in f)
 
 
 # ---------- one pass ----------
 def load_state(sd, name):
     try:
-        return json.load(open(os.path.join(sd, name + ".json")))
+        with open(os.path.join(sd, name + ".json")) as f:
+            return json.load(f)
     except Exception:
         return {}
 
 
 def save_state(sd, name, s):
     tmp = os.path.join(sd, name + ".json.tmp")
-    json.dump(s, open(tmp, "w")); os.replace(tmp, os.path.join(sd, name + ".json"))
+    with open(tmp, "w") as f:
+        json.dump(s, f)
+    os.replace(tmp, os.path.join(sd, name + ".json"))
 
 
 def alert(msg):
@@ -236,7 +240,8 @@ def check_pane(st, kinds, p, args):
     elif state == "errored" and s["errors"] >= int(st["error_limit"]):
         alert("%s: errored %d checks in a row, queue paused" % (name, s["errors"]))
         if not args.dry_run:
-            open(os.path.join(sd, name + ".paused"), "w").write("errored\n")
+            with open(os.path.join(sd, name + ".paused"), "w") as f:
+                f.write("errored\n")
     elif state != "idle" and s["unchanged"] >= int(st["stall_checks"]):
         if not s.get("stall_alerted"):
             alert("%s: stalled - output unchanged for %d checks" % (name, s["unchanged"]))
@@ -261,14 +266,16 @@ def run_pass(st, kinds, panes, args):
         os.makedirs(st["state_dir"], exist_ok=True)
     res = {p["name"]: check_pane(st, kinds, p, args) for p in panes}
     if not args.dry_run:
-        open(os.path.join(st["state_dir"], "heartbeat"), "w").write(str(time.time()))
+        with open(os.path.join(st["state_dir"], "heartbeat"), "w") as f:
+            f.write(str(time.time()))
     return res
 
 
 def health(st):
     hb = os.path.join(st["state_dir"], "heartbeat")
     try:
-        age = time.time() - float(open(hb).read())
+        with open(hb) as f:
+            age = time.time() - float(f.read())
     except Exception:
         alert("babysitter: no heartbeat - the watcher is not running"); return 1
     if age > float(st["heartbeat_max_age"]):
